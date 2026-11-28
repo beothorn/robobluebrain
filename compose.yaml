@@ -1,0 +1,17 @@
+services:
+  brain:
+    build: .
+    image: robobluebrain
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      # Only on the home network address, never on every interface.
+      - "${BRAIN_BIND:?set BRAIN_BIND to the server's home network address}:8765:8765"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 3g
