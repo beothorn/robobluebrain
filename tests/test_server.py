@@ -23,6 +23,12 @@ class FakeEngine:
     def __init__(self) -> None:
         self.calls: list[tuple] = []
 
+    def speak(self, text: str) -> bytes:
+        self.calls.append(("speak", text))
+        if text == "boom":
+            raise RuntimeError("private detail")
+        return b"RIFF" + text.encode()
+
     def transcribe(self, pcm: bytes, model: str, prompt: str, retries: bool) -> str:
         self.calls.append((len(pcm), model, prompt, retries))
         if prompt == "boom":
@@ -79,10 +85,27 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.engine.calls, [])
 
     def test_failures_give_no_details_and_the_next_request_works(self) -> None:
-        with self.assertLogs("brain", "ERROR"):
+        with self.assertLogs("brain", "ERROR") as logs:
             status, body = self.call("/transcribe?prompt=boom", wav())
-        self.assertEqual((status, body), (500, {"error": "recognition failed"}))
+        self.assertEqual((status, body), (500, {"error": "request failed"}))
+        self.assertNotIn("private", "".join(logs.output))
         self.assertEqual(self.call("/transcribe", wav())[0], 200)
+
+    def test_speaks_a_text(self) -> None:
+        request = urllib.request.Request(self.url + "/speak", data=json.dumps({"text": " Olá "}).encode(),
+                                         headers={"Authorization": f"Bearer {TOKEN}"})
+        with urllib.request.urlopen(request, timeout=5) as response:
+            self.assertEqual(response.headers["Content-Type"], "audio/wav")
+            self.assertEqual(response.read(), "RIFFOlá".encode())
+        self.assertEqual(self.engine.calls, [("speak", "Olá")])
+
+    def test_refuses_bad_speech_requests(self) -> None:
+        self.assertEqual(self.call("/speak", b'{"text": "oi"}', token=None)[0], 401)
+        for body, status in [(b"x", 400), (b"{}", 400), (b"[]", 400), (b'{"text": 5}', 400),
+                             (b'{"text": "  "}', 400), (json.dumps({"text": "a" * 1001}).encode(), 400),
+                             (b"a" * 9000, 413)]:
+            self.assertEqual(self.call("/speak", body)[0], status, body[:30])
+        self.assertEqual(self.engine.calls, [])
 
     def test_short_token_is_rejected(self) -> None:
         with self.assertRaises(ValueError):

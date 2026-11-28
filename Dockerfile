@@ -1,6 +1,7 @@
 FROM python:3.12-slim
-RUN pip install --no-cache-dir faster-whisper==1.2.1
-ENV FAST_MODEL=base ACCURATE_MODEL=small MODELS_DIR=/models
+# piper-tts is GPL-3.0.
+RUN pip install --no-cache-dir faster-whisper==1.2.1 piper-tts==1.8.0
+ENV FAST_MODEL=base ACCURATE_MODEL=small VOICE=pt_BR-cadu-medium MODELS_DIR=/models
 WORKDIR /app
 COPY brain/__init__.py brain/download.py brain/
 # Readable by the unprivileged user the service runs as.

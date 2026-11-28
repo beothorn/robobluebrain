@@ -1,9 +1,12 @@
-"""Speech recognition with faster-whisper, with the models kept loaded."""
+"""Speech recognition (faster-whisper) and voice (Piper), with the models kept loaded."""
 
+import io
 import re
+import wave
 
 import numpy as np
 from faster_whisper import WhisperModel
+from piper import PiperVoice
 
 # Enough for a short sentence; stops endless repetition when retries are off.
 MAX_TOKENS = 96
@@ -15,7 +18,8 @@ def clean(text: str) -> str:
 
 
 class WhisperEngine:
-    def __init__(self, names: dict[str, str], folder: str, threads: int) -> None:
+    def __init__(self, names: dict[str, str], folder: str, threads: int, voice: str) -> None:
+        self.voice = PiperVoice.load(voice)
         self.models = {
             purpose: WhisperModel(name, device="cpu", compute_type="int8", cpu_threads=threads,
                                   download_root=folder, local_files_only=True)
@@ -29,3 +33,9 @@ class WhisperEngine:
             audio, language="pt", beam_size=1, condition_on_previous_text=False,
             initial_prompt=prompt or None, **options)
         return clean(" ".join(segment.text for segment in segments))
+
+    def speak(self, text: str) -> bytes:
+        sound = io.BytesIO()
+        with wave.open(sound, "wb") as output:
+            self.voice.synthesize_wav(text, output)
+        return sound.getvalue()
